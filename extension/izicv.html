@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IZICV — Izipega</title>
+  <link rel="stylesheet" href="izicv.css" />
+</head>
+<body>
+  <div class="controls no-print">
+    <div class="controls-left">
+      <span id="status-pill" class="pill pill-info">Cargando…</span>
+      <span id="batch-counter" class="pill pill-batch">0 ofertas capturadas</span>
+    </div>
+    <div class="controls-right">
+      <button id="btn-proponer" class="primary">Proponer CV</button>
+      <button id="btn-aceptar" class="primary" disabled>Guardar y descargar</button>
+      <button id="btn-rechazar" class="secondary">Rechazar</button>
+      <button id="btn-desactivar" class="secondary">Desactivar IZICV</button>
+    </div>
+  </div>
+
+  <div id="no-lote" class="aviso no-print hidden">
+    El modo IZICV está activo pero aún no capturaste ofertas.
+    Analiza ofertas con Izipega (botón "Analizar contexto") para irlas sumando a este lote.
+  </div>
+
+  <section id="keywords-panel" class="keywords no-print hidden">
+    <h2>Keywords destiladas del lote (las que más se repiten)</h2>
+    <div id="keywords-lista" class="keywords-lista"></div>
+  </section>
+
+  <section id="cv-seccion" class="hidden">
+    <h2>CV propuesto</h2>
+    <div id="brechas" class="brechas"></div>
+    <div id="cv" class="cv"></div>
+  </section>
+
+  <script src="izicv.js"></script>
+</body>
+</html>
