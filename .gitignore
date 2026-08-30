@@ -10,6 +10,9 @@ perfil_backups/
 contexto_actual.json
 historial_keywords.json
 
+# Modo IZICV (CV builder por lote de ofertas)
+izicv_state.json
+
 # Python
 __pycache__/
 *.py[cod]
