@@ -743,3 +743,16 @@ footer {
   background: #1a1a1a;
   text-align: center;
 }
+
+/* ── Modo IZICV ─────────────────────────────────────────────── */
+.izicv-panel { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--muted, #ddd); }
+.izicv-titulo { display: flex; align-items: center; gap: 10px; }
+.btn-izicv { cursor: pointer; border: 1px solid #6c5ce7; color: #6c5ce7;
+  border-radius: 8px; padding: 8px 12px; background: #fff; font-size: 13px;
+  width: auto; font-weight: 600; }
+.btn-izicv:hover { background: #f1eefd; }
+.btn-izicv.activo { background: #6c5ce7; color: #fff; }
+.btn-izicv.activo:hover { background: #5a4bd6; }
+.izicv-info { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.izicv-contador { background: #6c5ce7; color: #fff; border-radius: 999px;
+  padding: 2px 8px; font-size: 12px; font-weight: 600; }

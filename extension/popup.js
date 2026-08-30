@@ -281,6 +281,7 @@ async function pingServer() {
       propuestaAviso.classList.add("hidden");
     }
     actualizarBotonCV(data.historial_total || 0);
+    await actualizarIzicv();
     return true;
   } catch (e) {
     setStatus(false, "servidor offline");
@@ -638,6 +639,46 @@ $("#btn-crear-cv").addEventListener("click", () => {
 });
 
 $("#btn-reset-historial").addEventListener("click", accionReiniciarHistorial);
+
+// ──────────────────────────────────────────────────────────────────
+// MODO IZICV
+// ──────────────────────────────────────────────────────────────────
+const btnIzicvToggle = $("#btn-izicv-toggle");
+const izicvToggleTxt = $("#izicv-toggle-txt");
+const izicvInfo = $("#izicv-info");
+const izicvContador = $("#izicv-contador");
+const btnAbrirIzicv = $("#btn-abrir-izicv");
+
+function renderIzicv(data) {
+  const activo = data && data.activo;
+  const n = data ? data.ofertas_capturadas : 0;
+  btnIzicvToggle.classList.toggle("activo", !!activo);
+  izicvToggleTxt.textContent = activo ? "Modo IZICV activo" : "Activar IZICV";
+  izicvInfo.classList.toggle("hidden", !activo);
+  if (activo) izicvContador.textContent = n;
+}
+
+async function actualizarIzicv() {
+  try {
+    const r = await fetch(`${SERVER_URL}/izicv/estado`);
+    if (!r.ok) return;
+    renderIzicv(await r.json());
+  } catch (e) { /* servidor offline; se ignora */ }
+}
+
+btnIzicvToggle.addEventListener("click", async () => {
+  const r = await fetch(`${SERVER_URL}/izicv/estado`);
+  if (!r.ok) return;
+  const estado = await r.json();
+  const accion = estado.activo ? "desactivar" : "activar";
+  await fetch(`${SERVER_URL}/izicv/${accion}`, { method: "POST" });
+  await actualizarIzicv();
+});
+
+btnAbrirIzicv.addEventListener("click", () => {
+  const url = chrome.runtime.getURL("izicv.html");
+  chrome.tabs.create({ url });
+});
 
 // ──────────────────────────────────────────────────────────────────
 // PANEL DE RESPUESTAS CURADAS (cuando el aplicar al DOM fallo)
