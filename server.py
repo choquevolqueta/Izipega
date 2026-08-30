@@ -392,6 +392,66 @@ def izicv_rechazar():
     return {"ok": True, "activo": izicv_store.esta_activo()}
 
 
+@app.post("/izicv/proponer_cv")
+def izicv_proponer_cv():
+    """Propone un CV optimizado contra las keywords mas repetidas del lote
+    IZICV. Base = perfil guardado. Reusa optimizar_cv_con_ia y la logica de
+    /generar_cv (nunca inventa: solo escribe lo que el perfil respalda)."""
+    ofertas = izicv_store.cargar_ofertas()
+    keywords = [k["keyword"] for k in izicv_store.top_keywords_batch()][:15]
+    base = perfil_store.get_perfil()
+    cv = json.loads(json.dumps(base))
+    clasificacion = {"tiene": [], "transferible": [], "no_tiene": []}
+    optimizado = False
+
+    if keywords:
+        opt = optimizar_cv_con_ia(cv, keywords)
+        if opt:
+            if opt.get("perfil_profesional"):
+                cv["perfil_profesional"] = opt["perfil_profesional"]
+            exp_opt = opt.get("experiencia") or []
+            for i, e in enumerate(cv.get("experiencia", [])):
+                if i >= len(exp_opt) or not isinstance(exp_opt[i], dict):
+                    continue
+                vinetas = exp_opt[i].get("vinetas")
+                if isinstance(vinetas, list) and vinetas:
+                    e["vinetas"] = [str(v).strip() for v in vinetas if str(v).strip()]
+                    e.pop("descripcion", None)
+                elif exp_opt[i].get("descripcion"):
+                    e["descripcion"] = exp_opt[i]["descripcion"]
+            if isinstance(opt.get("habilidades"), list) and opt["habilidades"]:
+                cv["habilidades"] = opt["habilidades"]
+            cl = opt.get("clasificacion") or {}
+            for k in clasificacion:
+                v = cl.get(k)
+                if isinstance(v, list):
+                    for item in v:
+                        if isinstance(item, dict):
+                            kw = str(item.get("keyword", "")).strip()
+                        else:
+                            kw = str(item).strip()
+                        if kw:
+                            clasificacion[k].append(kw)
+            optimizado = True
+
+    cv["experiencia"] = ordenar_experiencia_reciente(cv.get("experiencia", []))
+
+    log.info(
+        f"/izicv/proponer_cv: ofertas={len(ofertas)}, keywords={len(keywords)}, "
+        f"optimizado={optimizado}, tiene={len(clasificacion['tiene'])} "
+        f"transferible={len(clasificacion['transferible'])} no_tiene={len(clasificacion['no_tiene'])}"
+    )
+    return {
+        "ok": True,
+        "ofertas": ofertas,
+        "keywords": izicv_store.top_keywords_batch(),
+        "cv": cv,
+        "clasificacion": clasificacion,
+        "keywords_usadas": keywords,
+        "optimizado": optimizado,
+    }
+
+
 @app.post("/limpiar_contexto")
 def limpiar_contexto():
     perfil_store.set_contexto(None)
