@@ -754,5 +754,6 @@ footer {
 .btn-izicv.activo { background: #6c5ce7; color: #fff; }
 .btn-izicv.activo:hover { background: #5a4bd6; }
 .izicv-info { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.izicv-info.hidden { display: none; }
 .izicv-contador { background: #6c5ce7; color: #fff; border-radius: 999px;
   padding: 2px 8px; font-size: 12px; font-weight: 600; }
