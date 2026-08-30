@@ -35,6 +35,7 @@ from datetime import datetime
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+import izicv_store
 import perfil_store
 from cv_export import construir_cv_pdf, ordenar_experiencia_reciente
 from ia_client import get_ia, reload_ia
@@ -333,6 +334,7 @@ def analizar(req: AnalizarRequest):
             imagen_bytes = None
     log.info(f"/analizar: titulo='{req.titulo[:60]}' desc_chars={len(req.descripcion)} vision={'si' if imagen_bytes else 'no'}")
     ctx = analizar_contexto_logic(req.titulo, req.descripcion, imagen_bytes=imagen_bytes)
+    izicv_store.guardar_oferta(ctx)  # no-op si el modo IZICV esta inactivo
     log.info(f"  -> cargo='{ctx.get('cargo_objetivo', '?')}' empresa='{ctx.get('empresa', '?')}'")
     score = ctx.get("score_idoneidad")
     if score is not None:
@@ -360,6 +362,34 @@ def limpiar_historial():
     except Exception as e:
         log.warning(f"No pude borrar {perfil_store.HISTORIAL_PATH.name}: {e}")
     return {"ok": True}
+
+
+# ──── Modo IZICV (CV builder por lote de ofertas) ─
+@app.get("/izicv/estado")
+def izicv_estado():
+    return {
+        "ok": True,
+        "activo": izicv_store.esta_activo(),
+        "ofertas_capturadas": len(izicv_store.cargar_ofertas()),
+    }
+
+
+@app.post("/izicv/activar")
+def izicv_activar():
+    izicv_store.activar()
+    return {"ok": True, "activo": True}
+
+
+@app.post("/izicv/desactivar")
+def izicv_desactivar():
+    izicv_store.desactivar()
+    return {"ok": True, "activo": False}
+
+
+@app.post("/izicv/rechazar")
+def izicv_rechazar():
+    # Cierra la pantalla sin tocar el lote ni el modo (se conserva para reintentar).
+    return {"ok": True, "activo": izicv_store.esta_activo()}
 
 
 @app.post("/limpiar_contexto")
