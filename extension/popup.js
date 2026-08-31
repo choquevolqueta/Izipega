@@ -648,6 +648,20 @@ const izicvToggleTxt = $("#izicv-toggle-txt");
 const izicvInfo = $("#izicv-info");
 const izicvContador = $("#izicv-contador");
 const btnAbrirIzicv = $("#btn-abrir-izicv");
+const izicvModoSelect = $("#izicv-modo-select");
+
+// Modo IZICV seleccionado por el usuario (se persiste en chrome.storage).
+let izicvModo = "alinear";
+
+async function cargarModoIzicv() {
+  try {
+    const { izicv_modo } = await chrome.storage.local.get("izicv_modo");
+    if (izicv_modo === "creativo" || izicv_modo === "alinear") {
+      izicvModo = izicv_modo;
+    }
+    if (izicvModoSelect) izicvModoSelect.value = izicvModo;
+  } catch (e) { /* storage indisponible */ }
+}
 
 function renderIzicv(data) {
   const activo = data && data.activo;
@@ -676,9 +690,18 @@ btnIzicvToggle.addEventListener("click", async () => {
 });
 
 btnAbrirIzicv.addEventListener("click", () => {
-  const url = chrome.runtime.getURL("izicv.html");
+  const url = chrome.runtime.getURL(`izicv.html?modo=${encodeURIComponent(izicvModo)}`);
   chrome.tabs.create({ url });
 });
+
+if (izicvModoSelect) {
+  izicvModoSelect.addEventListener("change", () => {
+    izicvModo = izicvModoSelect.value;
+    try {
+      chrome.storage.local.set({ izicv_modo: izicvModo });
+    } catch (e) { /* storage indisponible */ }
+  });
+}
 
 // ──────────────────────────────────────────────────────────────────
 // PANEL DE RESPUESTAS CURADAS (cuando el aplicar al DOM fallo)
@@ -888,6 +911,7 @@ async function consumirAccionPendiente() {
 // Init
 (async () => {
   log("Izipega listo.", "info");
+  await cargarModoIzicv();
   const ok = await pingServer();
   if (!ok) {
     log("Servidor no responde en localhost:8765.", "error");

@@ -454,12 +454,17 @@ def proponer_perfil_desde_texto(texto: str) -> dict:
 # ──────────────────────────────────────────────────────────────────
 # OPTIMIZACION DE CV CONTRA KEYWORDS
 # ──────────────────────────────────────────────────────────────────
-def optimizar_cv_con_ia(perfil: dict, keywords: list[str]) -> dict:
+def optimizar_cv_con_ia(perfil: dict, keywords: list[str], modo: str = "alinear") -> dict:
     """Clasifica cada keyword contra el perfil (tiene / transferible / no_tiene)
     y reescribe el CV usando SOLO las respaldadas por experiencia real. Nunca
     inventa: las 'no_tiene' jamas entran al CV (se devuelven como brechas).
     Devuelve los campos optimizados + la clasificacion para ser transparente.
-    Usa IA.chat (DeepSeek via API compatible OpenAI)."""
+    Usa IA.chat (DeepSeek via API compatible OpenAI).
+
+    modo="alinear" (default): mantiene el rubro actual y solo alinea vocabulario.
+    modo="creativo": pivota hacia el rubro objetivo; reenmarca lo que el perfil
+    real demuestra con el vocabulario/angulo del nuevo rubro, sin inventar
+    hechos. Es el modo ideal para cambiar de rubro con un CV honesto."""
     perfil_json = json.dumps(perfil, ensure_ascii=False)
     prompt = (
         "Eres a la vez un redactor experto en CVs para filtros ATS y un auditor"
@@ -505,6 +510,31 @@ def optimizar_cv_con_ia(perfil: dict, keywords: list[str]) -> dict:
         "- Cada keyword va en UNA sola categoria; la suma de las 3 listas = todas las keywords dadas.\n"
         "- Nada de muletillas ('Soy un profesional con...'). Ve directo al valor.\n"
     )
+    if modo == "creativo":
+        prompt += (
+            "\n\nOBJETIVO CREATIVO — pivotar de rubro de forma HONESTA.\n"
+            "El candidato quiere MOVERSE hacia el rubro que piden las keywords, aunque"
+            " hoy no trabaje exactamente en el. Tu tarea es REENMARCAR su experiencia"
+            " real con el vocabulario y el angulo del nuevo rubro, sin inventar NADA.\n"
+            "- Para cada keyword 'no_tiene', busca en la experiencia REAL una tarea que"
+            " se pueda expresar desde el angulo del nuevo rubro y sea CIERTA. Ej: el"
+            " perfil hizo 'visitas a terreno para resolver incidencias y fidelizar"
+            " clientes' y la keyword es 'ventas en terreno' -> reetiqueta a 'gestion"
+            " de clientes en terreno y seguimiento de cartera', que es cierto y suena"
+            " al rubro. NUNCA afirmes un hecho que la experiencia no respalda: si no"
+            " hubo ventas, no escribas 'cerre ventas'."
+            "- Solo reetiqueta cuando existe una tarea real que lo conecte. Si una"
+            " keyword 'no_tiene' no conecta con NADA real del perfil, dejala fuera"
+            " del texto (sigue prohibido inventar).\n"
+            "- Reescribe el 'perfil_profesional' poniendo el foco en el nuevo rubro,"
+            " mostrando la experiencia real como base transferible hacia ese rubro.\n"
+            "- Las vinetas de cada experiencia se reenmarcan hacia el nuevo rubro y"
+            " PERMANECEN en esa experiencia aunque el rubro sea distinto — no las"
+            " achiques a 1; dales cuerpo redirigiendolas al angulo objetivo.\n"
+            "- Todo sigue siendo 100% real y verificable contra el PERFIL. Solo cambia"
+            " el vocabulario, el angulo y la prioridad. Cero inventos.\n"
+        )
+    
     # pensar=True: esta llamada decide que keywords son transferibles de
     # verdad (no un relleno de campo en vivo), vale la pena que razone antes
     # de clasificar en vez de responder rapido. Con thinking activado, los

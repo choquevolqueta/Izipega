@@ -62,6 +62,10 @@ class AplicarPerfilRequest(BaseModel):
     perfil: dict
 
 
+class IzicvProponerRequest(BaseModel):
+    modo: str = "alinear"
+
+
 class GenerarCVRequest(BaseModel):
     optimizar: bool = True
     perfil: dict | None = None  # borrador a optimizar; si es None usa el perfil guardado

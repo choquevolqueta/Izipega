@@ -26,11 +26,31 @@ log = logging.getLogger("ia")
 
 DEEPSEEK_MODEL = "deepseek-v4-flash"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-GEMINI_MODEL = "gemini-2.5-flash"
+DEEPSEEK_VISION_MODEL = "deepseek-v4-flash-vision-exp"
+GEMINI_MODEL = "gemini-3.6-flash"
 
 
 def _leer_key_env(clave: str = "DEEPSEEK_API_KEY") -> str:
     return os.getenv(clave, "").strip()
+
+
+def _proveedor_vision() -> str:
+    """Proveedor activo para vision, leido de PROVEEDOR_VISION (.env).
+    Valores validos: 'deepseek' (default) | 'gemini'. Invalido cae a deepseek."""
+    prov = os.getenv("PROVEEDOR_VISION", "deepseek").strip().lower()
+    return prov if prov in ("deepseek", "gemini") else "deepseek"
+
+
+def _detectar_mime(imagen_bytes: bytes) -> str:
+    """Infere el MIME desde los magic bytes (formatos soportados por la vision
+    de DeepSeek: JPEG, PNG, GIF, WebP). Default: image/jpeg."""
+    if imagen_bytes[:4] == b"\x89PNG":
+        return "image/png"
+    if imagen_bytes[:3] == b"GIF":
+        return "image/gif"
+    if imagen_bytes[:4] == b"RIFF" and imagen_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
 
 
 class IAClient:
@@ -92,6 +112,7 @@ class IAClient:
             "deepseek_activo": self._client is not None,
             "gemini_configurado": bool(gk),
             "gemini_activo": self._gemini_client is not None,
+            "vision_proveedor": _proveedor_vision(),
             "alguno_disponible": self._disponible() or self._gemini_disponible(),
         }
 
@@ -174,9 +195,11 @@ class IAClient:
                 return opt
         return opciones[0]
 
-    # ── VISION (Gemini) ────────────────────────────────────────────
+    # ── VISION (DeepSeek 'deepseek-v4-flash-vision-exp' o Gemini, configurable) ──
     def vision_disponible(self) -> bool:
-        return self._gemini_disponible()
+        if _proveedor_vision() == "gemini":
+            return self._gemini_disponible()
+        return self._disponible()
 
     def _gemini_vision(self, prompt: str, imagen_bytes: bytes) -> str:
         import PIL.Image
@@ -188,23 +211,47 @@ class IAClient:
         )
         return (resp.text or "").strip()
 
+    def _deepseek_vision(self, prompt: str, imagen_bytes: bytes) -> str:
+        """Manda la imagen como data URL base64 al modelo de vision de DeepSeek
+        (mismo endpoint y key que el texto). Solo formatos JPEG/PNG/GIF/WebP."""
+        mime = _detectar_mime(imagen_bytes)
+        data_url = f"data:{mime};base64,{base64.b64encode(imagen_bytes).decode('ascii')}"
+        resp = self._client.chat.completions.create(
+            model=DEEPSEEK_VISION_MODEL,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            }],
+            max_tokens=3000,
+        )
+        return (resp.choices[0].message.content or "").strip()
+
     def vision(
         self,
         prompt: str,
         imagen: Path | bytes,
         fallback: str = "",
     ) -> str:
-        if not self._gemini_disponible():
-            log.warning("  [IA] Vision no disponible (Gemini no configurado). Usando fallback.")
-            return fallback
+        proveedor = _proveedor_vision()
+        if isinstance(imagen, Path):
+            imagen_bytes = imagen.read_bytes()
+        else:
+            imagen_bytes = imagen
         try:
-            if isinstance(imagen, Path):
-                imagen_bytes = imagen.read_bytes()
-            else:
-                imagen_bytes = imagen
-            return self._gemini_vision(prompt, imagen_bytes)
+            if proveedor == "gemini":
+                if not self._gemini_disponible():
+                    log.warning("  [IA] Vision gemini no disponible. Usando fallback.")
+                    return fallback
+                return self._gemini_vision(prompt, imagen_bytes)
+            if not self._disponible():
+                log.warning("  [IA] Vision deepseek no disponible. Usando fallback.")
+                return fallback
+            return self._deepseek_vision(prompt, imagen_bytes)
         except Exception as e:
-            log.warning(f"  [IA] Gemini vision fallo: {e}")
+            log.warning(f"  [IA] Vision ({proveedor}) fallo: {e}")
             return fallback
 
 

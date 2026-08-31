@@ -51,6 +51,7 @@ from models import (
     AplicarPerfilRequest,
     ConfigurarKeysRequest,
     GenerarCVRequest,
+    IzicvProponerRequest,
     RellenarRequest,
     RellenarResponse,
     Respuesta,
@@ -117,8 +118,8 @@ def estado_keys():
 def configurar_keys(req: ConfigurarKeysRequest):
     """Recibe las API keys desde la extension, las escribe al .env y reinicia
     los clientes IA.
-    - deepseek_api_key: DeepSeek para texto (obligatoria).
-    - gemini_api_key: Gemini para vision (opcional, pero muy recomendada).
+    - deepseek_api_key: DeepSeek para texto y para vision (deepseek-v4-flash-vision-exp).
+    - gemini_api_key: Gemini solo se usa si PROVEEDOR_VISION=gemini (.env). Opcional.
     Compatible con nombres viejos (groq_api_key) para no romper la extension."""
     dk = (req.deepseek_api_key or "").strip()
     gk = (req.gemini_api_key or "").strip()
@@ -393,10 +394,11 @@ def izicv_rechazar():
 
 
 @app.post("/izicv/proponer_cv")
-def izicv_proponer_cv():
+def izicv_proponer_cv(req: IzicvProponerRequest = None):
     """Propone un CV optimizado contra las keywords mas repetidas del lote
     IZICV. Base = perfil guardado. Reusa optimizar_cv_con_ia y la logica de
     /generar_cv (nunca inventa: solo escribe lo que el perfil respalda)."""
+    modo = req.modo if req is not None else "alinear"
     ofertas = izicv_store.cargar_ofertas()
     keywords = [k["keyword"] for k in izicv_store.top_keywords_batch()][:15]
     base = perfil_store.get_perfil()
@@ -405,7 +407,7 @@ def izicv_proponer_cv():
     optimizado = False
 
     if keywords:
-        opt = optimizar_cv_con_ia(cv, keywords)
+        opt = optimizar_cv_con_ia(cv, keywords, modo=modo)
         if opt:
             if opt.get("perfil_profesional"):
                 cv["perfil_profesional"] = opt["perfil_profesional"]

@@ -23,6 +23,11 @@ body {
 .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
 .pill-info { background: #eef; color: var(--primary); }
 .pill-batch { background: #eef4ff; color: #1f4e8c; }
+.pill-modo { font-variant-numeric: tabular-nums; }
+.pill-alinear { background: #eef4ff; color: #1f4e8c; }
+.pill-alinear:after { content: " · alinea al rubro actual"; opacity: .7; font-weight: 400; }
+.pill-creativo { background: #f0eefd; color: #6d3fae; }
+.pill-creativo:after { content: " · pivotar de rubro"; opacity: .7; font-weight: 400; }
 .pill-ok { background: #e7f6ec; color: var(--ok); }
 .pill-warn { background: #fdf1e6; color: var(--warn); }
 .pill-error { background: #fdecec; color: #c0392b; }
