@@ -64,7 +64,7 @@ def guardar_oferta(ctx: dict) -> None:
     if not ctx or not ctx.get("cargo_objetivo"):
         return
     estado = _leer()
-    estado["ofertas"].append(
+    estado.setdefault("ofertas", []).append(
         {
             "fecha": datetime.now().isoformat(timespec="seconds"),
             "cargo_objetivo": ctx.get("cargo_objetivo", ""),

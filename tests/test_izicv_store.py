@@ -70,3 +70,15 @@ def test_cargar_ofertas_archivo_corrupto_devuelve_vacio(tmp_path, monkeypatch):
     p.write_text("no json", encoding="utf-8")
     monkeypatch.setattr(izicv_store, "IZICV_PATH", p)
     assert izicv_store.cargar_ofertas() == []
+
+
+def test_guardar_oferta_estado_sin_clave_ofertas_no_revienta(tmp_path, monkeypatch):
+    p = tmp_path / "izicv_state.json"
+    p.write_text('{"activo": true}', encoding="utf-8")
+    monkeypatch.setattr(izicv_store, "IZICV_PATH", p)
+    ini = izicv_store.cargar_ofertas()
+    assert ini == []
+    izicv_store.guardar_oferta(_ctx("Vendedor", ["Excel"]))
+    ofertas = izicv_store.cargar_ofertas()
+    assert len(ofertas) == 1
+    assert ofertas[0]["cargo_objetivo"] == "Vendedor"

@@ -129,9 +129,9 @@ async function aceptar() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json();
     await descargarPdf();
-    await fetch(`${SERVER_URL}/izicv/desactivar`, { method: "POST" });
-    setStatus(`Perfil guardado ✓ (respaldo: ${data.backup})`, "ok");
+    const dr = await fetch(`${SERVER_URL}/izicv/desactivar`, { method: "POST" });
     await cargarEstado();
+    setStatus(dr.ok ? `Perfil guardado ✓ (respaldo: ${data.backup})` : "Perfil guardado, pero no pude desactivar IZICV", dr.ok ? "ok" : "warn");
   } catch (e) {
     setStatus("No pude guardar el perfil", "error");
     btnAceptar.disabled = false;
