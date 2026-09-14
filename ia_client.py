@@ -1,10 +1,11 @@
 """
 ia_client.py
 -----------
-Cliente dual: DeepSeek para texto + Gemini para vision.
+Cliente de IA con proveedor unico configurable (PROVEEDOR_IA).
 
-- DeepSeek (deepseek-v4-flash) via API compatible OpenAI para chat/analisis.
-- Gemini via google-genai SDK exclusivamente para vision.
+- deepseek-v4-flash via API compatible OpenAI para texto; vision experimental (deepseek-v4-flash-vision-exp).
+- gemini-3.6-flash via google-genai SDK para texto y vision.
+- PROVEEDOR_IA en .env: 'deepseek' (default) | 'gemini' elige el proveedor para ambas tareas.
 - Las API keys se cargan desde el .env del servidor.
 - Sin keys, IAClient devuelve el fallback de cada llamada.
 """
@@ -54,7 +55,7 @@ def _detectar_mime(imagen_bytes: bytes) -> str:
 
 
 class IAClient:
-    """Cliente dual: DeepSeek para texto, Gemini para vision."""
+    """Cliente con proveedor unico: DeepSeek o Gemini para texto y vision."""
 
     def __init__(self):
         self._client = None
@@ -92,7 +93,7 @@ class IAClient:
             from google import genai
 
             self._gemini_client = genai.Client(api_key=key)
-            log.info(f"  [IA] Gemini inicializado ({GEMINI_MODEL}) solo para vision.")
+            log.info(f"  [IA] Gemini inicializado ({GEMINI_MODEL}) para texto y vision.")
         except Exception as e:
             log.warning(f"  [IA] No se pudo inicializar Gemini: {e}")
 
@@ -159,6 +160,10 @@ class IAClient:
         defecto va apagado (respuestas rapidas para el relleno de formularios
         en vivo); activalo en llamadas puntuales y mas importantes donde vale
         la pena que el modelo razone antes de responder (ej. componer el CV)."""
+        if _proveedor_ia() == "gemini":
+            return self._gemini_chat(
+                prompt, fallback=fallback, max_tokens=max_tokens, pensar=pensar
+            )
         if self._disponible():
             try:
                 resp = self._client.chat.completions.create(
@@ -181,6 +186,57 @@ class IAClient:
 
         log.warning(f"  [IA] Sin IA disponible, usando fallback: '{fallback[:40]}'")
         return fallback
+
+    def _gemini_chat(
+        self, prompt: str, fallback: str = "", max_tokens: int = 300, pensar: bool = False
+    ) -> str:
+        """Ida al texto via Gemini (google-genai). pensar=True habilita el
+        thinking con el presupuesto de tokens de max_tokens."""
+        if not self._gemini_disponible():
+            log.warning("  [IA] Gemini no disponible (texto). Usando fallback.")
+            return fallback
+        try:
+            from google.genai import types
+
+            config = types.GenerateContentConfig(
+                max_output_tokens=max_tokens,
+                thinking_config=(
+                    types.ThinkingConfig(thinking_budget=max_tokens) if pensar else None
+                ),
+            )
+            resp = self._gemini_client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+                config=config,
+            )
+            out = (getattr(resp, "text", None) or "").strip()
+            if out:
+                return out
+            log.warning(
+                f"  [IA] Gemini texto respuesta VACIA "
+                f"(finish_reason={getattr(resp, 'finish_reason', None)})"
+            )
+        except Exception as e:
+            self._gemini_marcar_error(e)
+        return fallback
+
+    def _gemini_marcar_error(self, e: Exception) -> None:
+        """Maneja errores de Gemini: rate-limit (cooldown), cuota, key invalida."""
+        msg = str(e)
+        msg_low = msg.lower()
+        if "rate" in msg_low or "429" in msg or "too many requests" in msg_low:
+            self._cooldown_until = time.time() + 60
+            log.warning("  [IA] Gemini rate-limited, cooldown 60s.")
+            return
+        if "quota" in msg_low or "exceeded" in msg_low:
+            self._sin_cuota = True
+            log.warning("  [IA] Gemini sin cuota. Pausado hasta reset de cuenta.")
+            return
+        if "api key" in msg_low or "invalid" in msg_low or "unauthorized" in msg_low or "authentication" in msg_low:
+            self._gemini_client = None
+            log.warning("  [IA] Gemini key invalida. Cliente desactivado.")
+            return
+        log.warning(f"  [IA] Gemini error: {msg[:140]}")
 
     # ── SI/NO ──────────────────────────────────────────────────────
     def si_no(self, pregunta: str, default: bool = True) -> bool:
