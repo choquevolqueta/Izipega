@@ -34,10 +34,10 @@ def _leer_key_env(clave: str = "DEEPSEEK_API_KEY") -> str:
     return os.getenv(clave, "").strip()
 
 
-def _proveedor_vision() -> str:
-    """Proveedor activo para vision, leido de PROVEEDOR_VISION (.env).
+def _proveedor_ia() -> str:
+    """Proveedor unico (texto + vision), leido de PROVEEDOR_IA (.env).
     Valores validos: 'deepseek' (default) | 'gemini'. Invalido cae a deepseek."""
-    prov = os.getenv("PROVEEDOR_VISION", "deepseek").strip().lower()
+    prov = os.getenv("PROVEEDOR_IA", "deepseek").strip().lower()
     return prov if prov in ("deepseek", "gemini") else "deepseek"
 
 
@@ -107,13 +107,17 @@ class IAClient:
     def estado(self) -> dict:
         dk = _leer_key_env("DEEPSEEK_API_KEY")
         gk = _leer_key_env("GEMINI_API_KEY")
+        prov = _proveedor_ia()
         return {
             "deepseek_configurado": bool(dk),
             "deepseek_activo": self._client is not None,
             "gemini_configurado": bool(gk),
             "gemini_activo": self._gemini_client is not None,
-            "vision_proveedor": _proveedor_vision(),
-            "alguno_disponible": self._disponible() or self._gemini_disponible(),
+            "proveedor_ia": prov,
+            "texto_proveedor": prov,
+            "alguno_disponible": (
+                self._gemini_disponible() if prov == "gemini" else self._disponible()
+            ),
         }
 
     # ── ESTADO ─────────────────────────────────────────────────────
@@ -163,9 +167,15 @@ class IAClient:
                     max_tokens=max_tokens,
                     extra_body={"thinking": {"type": "enabled" if pensar else "disabled"}},
                 )
-                out = (resp.choices[0].message.content or "").strip()
+                choix = resp.choices[0]
+                out = (choix.message.content or "").strip()
                 if out:
                     return out
+                log.warning(
+                    f"  [IA] DeepSeek texto respuesta VACIA "
+                    f"(finish_reason={getattr(choix, 'finish_reason', None)}), "
+                    f"tokens={getattr(resp, 'usage', None)}"
+                )
             except Exception as e:
                 self._marcar_error(e)
 
@@ -197,7 +207,7 @@ class IAClient:
 
     # ── VISION (DeepSeek 'deepseek-v4-flash-vision-exp' o Gemini, configurable) ──
     def vision_disponible(self) -> bool:
-        if _proveedor_vision() == "gemini":
+        if _proveedor_ia() == "gemini":
             return self._gemini_disponible()
         return self._disponible()
 
@@ -211,23 +221,51 @@ class IAClient:
         )
         return (resp.text or "").strip()
 
-    def _deepseek_vision(self, prompt: str, imagen_bytes: bytes) -> str:
+    def _deepseek_vision(
+        self, prompt: str, imagen_bytes: bytes, max_intentos: int = 2
+    ) -> str:
         """Manda la imagen como data URL base64 al modelo de vision de DeepSeek
-        (mismo endpoint y key que el texto). Solo formatos JPEG/PNG/GIF/WebP."""
+        (mismo endpoint y key que el texto). Solo formatos JPEG/PNG/GIF/WebP.
+
+        El modelo 'deepseek-v4-flash-vision-exp' es experimental y a veces
+        responde HTTP 200 con content vacio (sobre todo con imagenes densas de
+        listados): se reintenta 1 vez y se registra finish_reason/duracion para
+        diagnosticar."""
         mime = _detectar_mime(imagen_bytes)
         data_url = f"data:{mime};base64,{base64.b64encode(imagen_bytes).decode('ascii')}"
-        resp = self._client.chat.completions.create(
-            model=DEEPSEEK_VISION_MODEL,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": data_url}},
-                ],
-            }],
-            max_tokens=3000,
-        )
-        return (resp.choices[0].message.content or "").strip()
+        t0 = time.time()
+        for intento in range(1, max_intentos + 1):
+            try:
+                resp = self._client.chat.completions.create(
+                    model=DEEPSEEK_VISION_MODEL,
+                    messages=[{
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": data_url}},
+                        ],
+                    }],
+                    max_tokens=3000,
+                )
+                choix = resp.choices[0]
+                out = (choix.message.content or "").strip()
+                fin = getattr(choix, "finish_reason", None)
+                log.info(
+                    f"  [IA] vision deepseek intento {intento}/{max_intentos}: "
+                    f"finish_reason={fin} chars={len(out)} "
+                    f"img={len(imagen_bytes) // 1024}KB mime={mime} ({time.time() - t0:.1f}s)"
+                )
+                if out:
+                    return out
+                log.warning(
+                    f"  [IA] vision deepseek respuesta VACIA (finish_reason={fin}), "
+                    f"intento {intento}/{max_intentos}."
+                )
+            except Exception as e:
+                log.warning(f"  [IA] vision deepseek intento {intento}/{max_intentos}: {e}")
+                if intento == max_intentos:
+                    raise
+        return ""
 
     def vision(
         self,
@@ -235,7 +273,7 @@ class IAClient:
         imagen: Path | bytes,
         fallback: str = "",
     ) -> str:
-        proveedor = _proveedor_vision()
+        proveedor = _proveedor_ia()
         if isinstance(imagen, Path):
             imagen_bytes = imagen.read_bytes()
         else:
