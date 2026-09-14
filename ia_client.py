@@ -132,7 +132,13 @@ class IAClient:
         return True
 
     def _gemini_disponible(self) -> bool:
-        return self._gemini_client is not None
+        if not self._gemini_client:
+            return False
+        if self._sin_cuota:
+            return False
+        if time.time() < self._cooldown_until:
+            return False
+        return True
 
     def _marcar_error(self, e: Exception, es_vision: bool = False) -> None:
         msg = str(e)
@@ -161,6 +167,9 @@ class IAClient:
         en vivo); activalo en llamadas puntuales y mas importantes donde vale
         la pena que el modelo razone antes de responder (ej. componer el CV)."""
         if _proveedor_ia() == "gemini":
+            if not self._gemini_disponible():
+                log.warning("  [IA] Gemini no disponible (chat). Usando fallback.")
+                return fallback
             return self._gemini_chat(
                 prompt, fallback=fallback, max_tokens=max_tokens, pensar=pensar
             )

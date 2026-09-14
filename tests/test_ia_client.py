@@ -1,3 +1,5 @@
+import time
+
 import ia_client
 
 
@@ -187,3 +189,20 @@ def test_gemini_marcar_error_rate_limit_setea_cooldown(monkeypatch):
     cliente._gemini_client = object()
     cliente._gemini_marcar_error(Exception("429 rate limit"))
     assert cliente._cooldown_until > 0.0
+
+
+def test_gemini_chat_respeta_cooldown(monkeypatch):
+    cliente = ia_client.IAClient.__new__(ia_client.IAClient)
+    cliente._sin_cuota = False
+    cliente._cooldown_until = time.time() + 60
+    cliente._client = None
+    cliente._gemini_client = object()
+
+    assert cliente._gemini_disponible() is False
+
+    def _gc(prompt, fallback="", max_tokens=300, pensar=False):
+        raise AssertionError("no deberia llamarse durante cooldown")
+
+    monkeypatch.setattr(cliente, "_gemini_chat", _gc)
+    monkeypatch.setattr(ia_client, "_proveedor_ia", lambda: "gemini")
+    assert cliente.chat("hola", fallback="fb") == "fb"
