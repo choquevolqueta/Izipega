@@ -40,3 +40,6 @@ Thumbs.db
 # Otros
 *.bak
 *.tmp
+
+# Documentacion local (nunca se pushea a GitHub)
+AGENTS.md
