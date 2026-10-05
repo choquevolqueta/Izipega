@@ -13,7 +13,8 @@ de idoneidad, keywords) que enriquece las respuestas posteriores de /rellenar.
 
 Sin contexto, /rellenar tambien funciona: solo usa el perfil + la pregunta.
 
-Usa DeepSeek (API compatible con OpenAI) como unico proveedor de IA.
+Usa un proveedor de IA unico, elegible en PROVEEDOR_IA (.env): 'deepseek'
+o 'gemini'. Ese proveedor atiende tanto texto como vision.
 La API key se configura desde la extension via POST /configurar_keys,
 que escribe el .env local y reinicia el cliente.
 
@@ -118,34 +119,62 @@ def estado_keys():
 def configurar_keys(req: ConfigurarKeysRequest):
     """Recibe las API keys desde la extension, las escribe al .env y reinicia
     los clientes IA.
-    - deepseek_api_key: DeepSeek para texto y para vision (deepseek-v4-flash-vision-exp).
-    - gemini_api_key: Gemini solo se usa si PROVEEDOR_VISION=gemini (.env). Opcional.
+
+    - proveedor_ia: 'deepseek' | 'gemini' — proveedor UNICO de texto y vision.
+      Vacio = conservar el que ya este en el .env.
+    - deepseek_api_key / gemini_api_key: basta con la key del proveedor elegido;
+      la del otro proveedor se conserva si ya estaba guardada.
     Compatible con nombres viejos (groq_api_key) para no romper la extension."""
     dk = (req.deepseek_api_key or "").strip()
     gk = (req.gemini_api_key or "").strip()
     if not dk and not gk:
-        # Retrocompat: si solo mandan gemini_api_key (antes era el unico campo)
-        dk = dk or (req.groq_api_key or "").strip()
-
-    if not dk:
-        raise HTTPException(status_code=400, detail="Debes enviar al menos la API key de DeepSeek.")
+        # Retrocompat: antes el unico campo era groq_api_key (que era Gemini).
+        dk = gk = (req.groq_api_key or "").strip()
 
     actual = perfil_store.leer_env_actual()
-    actual["DEEPSEEK_API_KEY"] = dk
-    if gk:
-        actual["GEMINI_API_KEY"] = gk
-    elif "GEMINI_API_KEY" in actual:
-        # Si no mandaron gemini key pero ya existia, la conservamos
-        pass
-    # Limpia keys viejas de proveedores eliminados
+
+    # El proveedor manda sobre el default de _proveedor_ia(): si no se manda,
+    # se respeta el ya configurado en el .env.
+    prov = (req.proveedor_ia or "").strip().lower()
+    if prov not in ("deepseek", "gemini"):
+        prov = (actual.get("PROVEEDOR_IA", "") or "").strip().lower()
+    prov = prov if prov in ("deepseek", "gemini") else "deepseek"
+
+    # Key efectiva: la que viene en el request o la que ya estaba guardada.
+    dk_ef = dk or (actual.get("DEEPSEEK_API_KEY", "") or "").strip()
+    gk_ef = gk or (actual.get("GEMINI_API_KEY", "") or "").strip()
+
+    if not dk_ef and not gk_ef:
+        raise HTTPException(status_code=400, detail="Debes enviar al menos una API key.")
+    if prov == "gemini" and not gk_ef:
+        raise HTTPException(
+            status_code=400,
+            detail="Falta la API key de Gemini, que es el proveedor activo (PROVEEDOR_IA=gemini).",
+        )
+    if prov == "deepseek" and not dk_ef:
+        raise HTTPException(
+            status_code=400,
+            detail="Falta la API key de DeepSeek, que es el proveedor activo (PROVEEDOR_IA=deepseek).",
+        )
+
+    if dk_ef:
+        actual["DEEPSEEK_API_KEY"] = dk_ef
+    if gk_ef:
+        actual["GEMINI_API_KEY"] = gk_ef
+    actual["PROVEEDOR_IA"] = prov
+    # Limpia keys y variables de proveedores eliminados
     actual.pop("GROQ_API_KEY", None)
+    actual.pop("PROVEEDOR_VISION", None)
 
     try:
         perfil_store.escribir_env(actual)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"No pude escribir el .env: {e}")
 
-    log.info(f"/configurar_keys: deepseek_key={'si' if dk else 'no'}, gemini_key={'si' if gk else 'no'}")
+    log.info(
+        f"/configurar_keys: proveedor={prov} "
+        f"deepseek_key={'si' if dk_ef else 'no'}, gemini_key={'si' if gk_ef else 'no'}"
+    )
     estado = reload_ia()
     return {"ok": True, **estado}
 

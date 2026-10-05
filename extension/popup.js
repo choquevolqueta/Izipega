@@ -25,6 +25,7 @@ const btnAbrirRevision = $("#btn-abrir-revision");
 const panelConfigKeys = $("#config-keys");
 const inputDeepseekKey = $("#input-deepseek-key");
 const inputGeminiKey = $("#input-gemini-key");
+const selectProveedor = $("#select-proveedor");
 const btnGuardarKeys = $("#btn-guardar-keys");
 const btnConfigKeys = $("#btn-config-keys");
 const btnCerrarConfig = $("#btn-cerrar-config");
@@ -780,9 +781,9 @@ async function cargarEstadoKeys() {
     // Recordar en chrome.storage solo para UX (no es la fuente de verdad)
     chrome.storage.local.set({ keys_configuradas: algunaConfig });
     if (!algunaConfig) {
-      log("No hay API key configurada. Pega tu key de DeepSeek.", "info");
+      log("No hay API key configurada. Pega tu key.", "info");
       mostrarConfigKeys();
-      setEstadoConfig("Pega tu API key de DeepSeek (y Gemini para vision) y guarda.", "");
+      setEstadoConfig("Pega la API key del proveedor que elegiste y guarda.", "");
     } else if (!data.alguno_disponible) {
       log("Las keys guardadas no funcionan. Revisalas.", "error");
       mostrarConfigKeys();
@@ -790,6 +791,7 @@ async function cargarEstadoKeys() {
     } else {
       ocultarConfigKeys();
     }
+    if (data.proveedor_ia) selectProveedor.value = data.proveedor_ia;
     return data;
   } catch (e) {
     log(`No pude consultar estado de keys: ${e.message}`, "error");
@@ -798,10 +800,14 @@ async function cargarEstadoKeys() {
 }
 
 async function guardarKeys() {
+  const proveedor = selectProveedor.value;
   const deepseek = inputDeepseekKey.value.trim();
   const gemini = inputGeminiKey.value.trim();
   if (!deepseek && !gemini) {
-    setEstadoConfig("Pega al menos la API key de DeepSeek.", "error");
+    setEstadoConfig(
+      proveedor === "gemini" ? "Pega tu API key de Gemini." : "Pega tu API key de DeepSeek.",
+      "error"
+    );
     return;
   }
 
@@ -814,18 +820,25 @@ async function guardarKeys() {
       body: JSON.stringify({
         deepseek_api_key: deepseek,
         gemini_api_key: gemini,
+        proveedor_ia: proveedor,
       }),
     });
     if (!r.ok) {
-      const txt = await r.text().catch(() => "");
-      throw new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`);
+      // FastAPI manda el motivo en {detail}; mostrarlo crudo es ilegible.
+      let msg = "";
+      try {
+        const cuerpo = await r.json();
+        msg = cuerpo.detail || "";
+      } catch {
+        msg = (await r.text().catch(() => "")) || "";
+      }
+      throw new Error(msg || `HTTP ${r.status}`);
     }
     const data = await r.json();
     if (data.alguno_disponible) {
       setEstadoConfig("OK. Listo para usar.", "ok");
-      const partes = ["DeepSeek configurado"];
-      if (data.gemini_configurado) partes.push("Gemini listo para vision");
-      log(`API keys: ${partes.join(", ")}.`, "ok");
+      const nombre = data.proveedor_ia === "gemini" ? "Gemini" : "DeepSeek";
+      log(`Proveedor IA: ${nombre} (texto e imagen).`, "ok");
       // Limpiamos los inputs por seguridad visual
       inputDeepseekKey.value = "";
       inputGeminiKey.value = "";
@@ -846,6 +859,9 @@ btnConfigKeys.addEventListener("click", () => mostrarConfigKeys({ forzar: true }
 btnCerrarConfig.addEventListener("click", ocultarConfigKeys);
 // Enter en el input envia
 inputDeepseekKey.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") guardarKeys();
+});
+inputGeminiKey.addEventListener("keydown", (e) => {
   if (e.key === "Enter") guardarKeys();
 });
 

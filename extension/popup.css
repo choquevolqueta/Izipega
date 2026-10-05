@@ -228,6 +228,22 @@ button.icono:hover:not(:disabled) {
   border-color: #2563eb;
 }
 
+.config-keys select {
+  width: 100%;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  border-radius: 5px;
+  border: 1px solid #3a4356;
+  background: #14181f;
+  color: #e0e0e0;
+}
+
+.config-keys select:focus {
+  outline: none;
+  border-color: #2563eb;
+}
+
 .config-keys-estado {
   font-size: 11px;
   min-height: 14px;

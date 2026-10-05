@@ -25,15 +25,23 @@
         <button id="btn-cerrar-config" class="icono icono-cerrar" title="Cerrar">✕</button>
       </div>
       <p class="config-keys-ayuda">
-        DeepSeek para texto, Gemini (opcional) para vision. Se guardan solo en tu PC.
+        Elige un proveedor: se usa tanto para texto como para imagen. Se guarda
+        solo en tu PC.
       </p>
       <label class="config-keys-label">
+        <span>Proveedor de IA</span>
+      </label>
+      <select id="select-proveedor">
+        <option value="gemini">Gemini — texto e imagen</option>
+        <option value="deepseek">DeepSeek — texto e imagen</option>
+      </select>
+      <label class="config-keys-label" style="margin-top:8px">
         <span>DeepSeek API key</span>
         <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">obtener</a>
       </label>
       <input id="input-deepseek-key" type="password" placeholder="sk-..." autocomplete="off" />
       <label class="config-keys-label" style="margin-top:8px">
-        <span>Gemini API key <small>(vision)</small></span>
+        <span>Gemini API key</span>
         <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">obtener</a>
       </label>
       <input id="input-gemini-key" type="password" placeholder="AIza..." autocomplete="off" />

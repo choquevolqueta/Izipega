@@ -56,6 +56,9 @@ class ConfigurarKeysRequest(BaseModel):
     deepseek_api_key: str = ""
     gemini_api_key: str = ""
     groq_api_key: str = ""
+    # Proveedor unico de texto Y vision: 'deepseek' | 'gemini'.
+    # Vacio = conservar el ya configurado en el .env.
+    proveedor_ia: str = ""
 
 
 class AplicarPerfilRequest(BaseModel):
