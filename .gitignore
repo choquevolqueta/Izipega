@@ -37,3 +37,29 @@ Thumbs.db
 # Otros
 *.bak
 *.tmp
+
+# Agentes/IA locales y material de sesiones (no compartir)
+AGENTS.md
+AGENTS.local.md
+CLAUDE.md
+CLAUDE.local.md
+.cursor/
+.cursorrules
+.claude/
+.codex/
+.opencode/
+.superpowers/
+superpowers/
+.agents/
+.agent/
+.continue/
+.gemini/
+.windsurf/
+.roo/
+.kilocode/
+.aider*
+.github/copilot-instructions.md
+.cache/
+*.cache
+.ruff_cache/
+.tox/
